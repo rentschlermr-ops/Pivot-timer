@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pivot Lap Timer</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a2e3b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pivot Timer">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --sky: #1a2e3b; --field: #2d4a1e; --pipe: #b8c4c8; --water: #4a9ebb;
+    --accent: #7ec8a0; --text: #e8ede8; --muted: #8fa89a;
+    --card: #243040; --border: #344a58;
+  }
+  body {
+    background: var(--sky); color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; padding: 24px 16px 48px;
+  }
+  header { text-align: center; margin-bottom: 28px; }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    letter-spacing: 0.18em; color: var(--accent); text-transform: uppercase; margin-bottom: 8px;
+  }
+  h1 { font-size: clamp(26px, 6vw, 40px); font-weight: 600; letter-spacing: -0.02em; }
+  h1 span { color: var(--water); }
+  .subtitle { margin-top: 6px; font-size: 13px; color: var(--muted); }
+
+  .tabs {
+    display: flex; gap: 0; margin-bottom: 18px;
+    border: 1px solid var(--border); border-radius: 7px; overflow: hidden;
+    max-width: 500px; width: 100%;
+  }
+  .tab {
+    flex: 1; background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px; font-weight: 500; padding: 10px; transition: all 0.15s;
+  }
+  .tab.active { background: var(--card); color: var(--text); }
+  .tab:first-child { border-right: 1px solid var(--border); }
+
+  .mode-panel { display: none; width: 100%; max-width: 500px; }
+  .mode-panel.active { display: block; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px; width: 100%; margin-bottom: 14px;
+  }
+  .card-label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+    letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase; margin-bottom: 12px;
+  }
+
+  /* Clock */
+  .clock-display {
+    font-family: 'IBM Plex Mono', monospace; font-size: 32px;
+    font-weight: 600; color: var(--accent); letter-spacing: -0.02em;
+  }
+  .clock-date { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Start time row */
+  .start-row { display: flex; align-items: center; gap: 8px; }
+  .start-time-input {
+    background: var(--sky); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 15px;
+    padding: 8px 10px; flex: 1; color-scheme: dark;
+  }
+  .start-time-input:focus { outline: none; border-color: var(--water); }
+  .now-btn {
+    background: rgba(74,158,187,0.12); border: 1px solid var(--water);
+    border-radius: 6px; color: var(--water); cursor: pointer;
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    padding: 8px 12px; white-space: nowrap; transition: all 0.15s;
+  }
+  .now-btn:hover { background: rgba(74,158,187,0.22); }
+
+  /* Duration grid (single mode) */
+  .duration-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .input-group { display: flex; flex-direction: column; gap: 5px; }
+  .input-group label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+    letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase;
+  }
+  .num-input {
+    background: var(--sky); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-family: 'IBM Plex Mono', monospace;
+    font-size: 22px; font-weight: 600; padding: 10px 8px; text-align: center; width: 100%;
+    -moz-appearance: textfield; appearance: textfield;
+  }
+  .num-input::-webkit-outer-spin-button,
+  .num-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .num-input:focus { outline: none; border-color: var(--water); }
+  .input-unit { text-align: center; font-size: 11px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+
+  /* Quick buttons */
+  .quick-label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+    letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; margin-bottom: 8px;
+  }
+  .quick-row { display: flex; gap: 7px; flex-wrap: wrap; }
+  .quick-btn {
+    background: transparent; border: 1px solid var(--border); border-radius: 5px;
+    color: var(--pipe); cursor: pointer; font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px; padding: 5px 11px; transition: all 0.15s;
+  }
+  .quick-btn:hover { border-color: var(--water); color: var(--water); background: rgba(74,158,187,0.08); }
+
+  /* Multi pivot rows */
+  .pivot-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .pivot-row {
+    display: grid; grid-template-columns: 1fr 70px auto auto; gap: 8px; align-items: center;
+  }
+  .pname-input {
+    background: var(--sky); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px; padding: 9px 10px; width: 100%;
+  }
+  .pname-input:focus { outline: none; border-color: var(--water); }
+  .phours-input {
+    background: var(--sky); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-family: 'IBM Plex Mono', monospace;
+    font-size: 16px; font-weight: 600; padding: 9px 6px;
+    text-align: center; width: 100%;
+    -moz-appearance: textfield; appearance: textfield;
+  }
+  .phours-input::-webkit-outer-spin-button,
+  .phours-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .phours-input:focus { outline: none; border-color: var(--water); }
+  .phours-unit { font-size: 11px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+  .remove-btn {
+    background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-size: 16px; padding: 4px 6px; border-radius: 4px; transition: color 0.15s;
+  }
+  .remove-btn:hover { color: #e07070; }
+  .add-pivot-btn {
+    background: transparent; border: 1px dashed var(--border); border-radius: 6px;
+    color: var(--muted); cursor: pointer; font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px; padding: 9px; text-align: center; width: 100%; transition: all 0.15s;
+  }
+  .add-pivot-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Results */
+  .results-card {
+    background: linear-gradient(135deg, #1e3a28 0%, var(--card) 100%);
+    border: 1px solid var(--accent);
+  }
+  .big-result { text-align: center; padding: 6px 0 4px; }
+  .big-result-time {
+    font-family: 'IBM Plex Mono', monospace; font-size: 50px;
+    font-weight: 600; color: var(--accent); letter-spacing: -0.03em; line-height: 1;
+  }
+  .big-result-detail { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+  .result-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0; border-bottom: 1px solid rgba(126,200,160,0.1); gap: 10px;
+  }
+  .result-item:last-child { border-bottom: none; }
+  .result-name { font-size: 14px; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .result-dur { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .result-time { font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600; color: var(--accent); white-space: nowrap; text-align: right; }
+  .result-time .ampm { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 2px; }
+  .result-time .daynote { display: block; font-size: 10px; color: var(--water); }
+
+  footer { margin-top: 18px; font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 0.08em; opacity: 0.45; }
+
+  /* Install banner */
+  #install-banner {
+    display: none; position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--card); border-top: 1px solid var(--accent);
+    padding: 14px 16px; z-index: 999;
+    flex-direction: column; gap: 10px;
+  }
+  #install-banner.show { display: flex; }
+  .install-banner-row { display: flex; align-items: center; gap: 12px; }
+  .install-icon {
+    width: 44px; height: 44px; background: var(--sky); border-radius: 10px;
+    border: 1px solid var(--border); display: flex; align-items: center;
+    justify-content: center; font-size: 22px; flex-shrink: 0;
+  }
+  .install-text { flex: 1; }
+  .install-text strong { display: block; font-size: 14px; color: var(--text); }
+  .install-text span { font-size: 12px; color: var(--muted); }
+  .install-btns { display: flex; gap: 8px; }
+  .install-yes {
+    flex: 1; background: var(--accent); border: none; border-radius: 7px;
+    color: #1a2e3b; font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px; font-weight: 600; padding: 10px; cursor: pointer;
+  }
+  .install-no {
+    background: transparent; border: 1px solid var(--border); border-radius: 7px;
+    color: var(--muted); font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px; padding: 10px 16px; cursor: pointer;
+  }
+  /* iOS tip */
+  #ios-tip {
+    display: none; position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--card); border-top: 1px solid var(--accent);
+    padding: 16px; z-index: 999; text-align: center;
+  }
+  #ios-tip.show { display: block; }
+  #ios-tip p { font-size: 14px; color: var(--text); margin-bottom: 6px; }
+  #ios-tip p span { color: var(--accent); font-weight: 600; }
+  #ios-tip small { font-size: 12px; color: var(--muted); }
+  #ios-tip-close {
+    position: absolute; top: 12px; right: 14px; background: none;
+    border: none; color: var(--muted); font-size: 18px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Center Pivot</div>
+  <h1>Lap <span>Completion</span> Timer</h1>
+  <div class="subtitle">Enter start time + lap duration → get finish time</div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" id="tab-single" onclick="switchTab('single')">Single Pivot</button>
+  <button class="tab" id="tab-multi" onclick="switchTab('multi')">Multiple Pivots</button>
+</div>
+
+<!-- SINGLE -->
+<div class="mode-panel active" id="panel-single">
+  <div class="card">
+    <div class="card-label">Current Time</div>
+    <div class="clock-display" id="clock">—</div>
+    <div class="clock-date" id="clock-date"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Pivot Start Time</div>
+    <div class="start-row">
+      <input type="time" class="start-time-input" id="s-start" oninput="calcSingle()">
+      <button class="now-btn" onclick="setNow('s-start'); calcSingle()">Use Now</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Lap Duration</div>
+    <div class="duration-grid">
+      <div class="input-group">
+        <label>Hours</label>
+        <input class="num-input" type="number" id="s-hr" min="0" max="999" value="" placeholder="0" oninput="calcSingle()">
+        <div class="input-unit">hr</div>
+      </div>
+      <div class="input-group">
+        <label>Minutes</label>
+        <input class="num-input" type="number" id="s-min" min="0" max="59" value="" placeholder="0" oninput="calcSingle()">
+        <div class="input-unit">min</div>
+      </div>
+      <div class="input-group">
+        <label>Seconds</label>
+        <input class="num-input" type="number" id="s-sec" min="0" max="59" value="" placeholder="0" oninput="calcSingle()">
+        <div class="input-unit">sec</div>
+      </div>
+    </div>
+    <div class="quick-label">Quick Set Hours</div>
+    <div class="quick-row">
+      <button class="quick-btn" onclick="setHrs(6)">6 hr</button>
+      <button class="quick-btn" onclick="setHrs(8)">8 hr</button>
+      <button class="quick-btn" onclick="setHrs(12)">12 hr</button>
+      <button class="quick-btn" onclick="setHrs(18)">18 hr</button>
+      <button class="quick-btn" onclick="setHrs(24)">24 hr</button>
+      <button class="quick-btn" onclick="setHrs(36)">36 hr</button>
+      <button class="quick-btn" onclick="clearSingle()">Clear</button>
+    </div>
+  </div>
+
+  <div class="card results-card" id="single-result" style="display:none">
+    <div class="card-label">Lap Completes At</div>
+    <div class="big-result">
+      <div class="big-result-time" id="single-time">—</div>
+      <div class="big-result-detail" id="single-detail"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MULTI -->
+<div class="mode-panel" id="panel-multi">
+  <div class="card">
+    <div class="card-label">Shared Start Time</div>
+    <div class="start-row">
+      <input type="time" class="start-time-input" id="m-start" oninput="calcMulti()">
+      <button class="now-btn" onclick="setNow('m-start'); calcMulti()">Use Now</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Pivots &amp; Lap Hours</div>
+    <div class="pivot-rows" id="pivot-rows"></div>
+    <button class="add-pivot-btn" onclick="addPivot()">+ Add Pivot</button>
+  </div>
+
+  <div class="card results-card" id="multi-result" style="display:none">
+    <div class="card-label">Completion Times</div>
+    <div id="multi-result-list"></div>
+  </div>
+</div>
+
+<footer>Live clock · Times based on your device</footer>
+
+<script>
+// ── Utilities ──────────────────────────────────────────────────────────────
+function pad(n) { return String(n).padStart(2,'0'); }
+
+function fmt12(date) {
+  let h = date.getHours(), m = date.getMinutes();
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return { str: `${h}:${pad(m)}`, ap };
+}
+
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+function dayLabel(startMs, endMs) {
+  const s = new Date(startMs); s.setHours(0,0,0,0);
+  const e = new Date(endMs);   e.setHours(0,0,0,0);
+  const d = Math.round((e - s) / 86400000);
+  const dayName = DAYS[new Date(endMs).getDay()];
+  if (d === 0) return { day: dayName, note: 'today' };
+  if (d === 1) return { day: dayName, note: 'tomorrow' };
+  return { day: dayName, note: `+${d} days` };
+}
+
+function setNow(id) {
+  const n = new Date();
+  document.getElementById(id).value = pad(n.getHours()) + ':' + pad(n.getMinutes());
+}
+
+function getStartMs(id) {
+  const v = document.getElementById(id).value;
+  if (!v) return null;
+  const [h,m] = v.split(':').map(Number);
+  const d = new Date(); d.setHours(h,m,0,0);
+  return d.getTime();
+}
+
+// ── Clock ──────────────────────────────────────────────────────────────────
+function tick() {
+  const n = new Date();
+  let h = n.getHours(), m = n.getMinutes(), s = n.getSeconds();
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  document.getElementById('clock').textContent = `${h}:${pad(m)}:${pad(s)} ${ap}`;
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('clock-date').textContent =
+    `${days[n.getDay()]} ${months[n.getMonth()]} ${n.getDate()}, ${n.getFullYear()}`;
+  calcSingle();
+  calcMulti();
+}
+setInterval(tick, 1000);
+
+// ── Single mode ────────────────────────────────────────────────────────────
+function calcSingle() {
+  const hr  = parseFloat(document.getElementById('s-hr').value)  || 0;
+  const min = parseFloat(document.getElementById('s-min').value) || 0;
+  const sec = parseFloat(document.getElementById('s-sec').value) || 0;
+  const totalMs = (hr * 3600 + min * 60 + sec) * 1000;
+  const startMs = getStartMs('s-start') ?? Date.now();
+
+  if (totalMs <= 0) { document.getElementById('single-result').style.display = 'none'; return; }
+
+  const endMs = startMs + totalMs;
+  const end = new Date(endMs);
+  const { str, ap } = fmt12(end);
+  const { day, note } = dayLabel(startMs, endMs);
+
+  document.getElementById('single-time').innerHTML =
+    `${str}<span style="font-size:20px;color:var(--muted);margin-left:5px">${ap}</span>`;
+
+  const totalMin = Math.round((hr * 60 + min + sec/60));
+  const dh = Math.floor(totalMin/60), dm = totalMin % 60;
+  const durStr = dh > 0 ? (dm > 0 ? `${dh}h ${dm}m` : `${dh}h`) : `${dm}m`;
+  const start = new Date(startMs);
+  const { str: ss, ap: sap } = fmt12(start);
+
+  document.getElementById('single-detail').innerHTML =
+    `<span style="font-size:18px;font-weight:600;color:var(--water);font-family:'IBM Plex Mono',monospace">${day}</span>` +
+    `<span style="color:var(--muted);font-size:12px;margin-left:6px">(${note})</span>` +
+    `<br><span style="font-size:12px">Started ${ss} ${sap} &nbsp;·&nbsp; ${durStr} lap</span>`;
+
+  document.getElementById('single-result').style.display = 'block';
+}
+
+function setHrs(h) {
+  document.getElementById('s-hr').value = h;
+  document.getElementById('s-min').value = '';
+  document.getElementById('s-sec').value = '';
+  calcSingle();
+}
+
+function clearSingle() {
+  ['s-hr','s-min','s-sec'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('single-result').style.display = 'none';
+}
+
+// ── Multi mode ─────────────────────────────────────────────────────────────
+// State: plain array, re-render on every change
+let pivots = [
+  { name: '', hours: '' },
+  { name: '', hours: '' },
+  { name: '', hours: '' },
+];
+
+function renderPivots() {
+  const container = document.getElementById('pivot-rows');
+  // Save focus info before wiping DOM
+  const focused = document.activeElement;
+  const focusedId = focused ? focused.id : null;
+  const focusedSel = (focused && focused.selectionStart !== undefined) ? focused.selectionStart : null;
+
+  container.innerHTML = '';
+
+  pivots.forEach(function(p, i) {
+    const row = document.createElement('div');
+    row.className = 'pivot-row';
+
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'pname-input';
+    nameInput.placeholder = 'Pivot name';
+    nameInput.value = p.name;
+    nameInput.id = 'pname-' + i;
+    nameInput.addEventListener('input', function() {
+      pivots[i].name = this.value;
+      calcMulti();
+    });
+
+    const hoursInput = document.createElement('input');
+    hoursInput.type = 'number';
+    hoursInput.className = 'phours-input';
+    hoursInput.placeholder = 'hrs';
+    hoursInput.min = '0';
+    hoursInput.max = '999';
+    hoursInput.step = '0.5';
+    hoursInput.value = p.hours;
+    hoursInput.id = 'phours-' + i;
+    hoursInput.addEventListener('input', function() {
+      pivots[i].hours = this.value;
+      calcMulti();
+    });
+
+    const unit = document.createElement('span');
+    unit.className = 'phours-unit';
+    unit.textContent = 'hrs';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'remove-btn';
+    removeBtn.textContent = '✕';
+    removeBtn.title = 'Remove';
+    removeBtn.addEventListener('click', function() {
+      pivots.splice(i, 1);
+      renderPivots();
+      calcMulti();
+    });
+
+    row.appendChild(nameInput);
+    row.appendChild(hoursInput);
+    row.appendChild(unit);
+    row.appendChild(removeBtn);
+    container.appendChild(row);
+  });
+
+  // Restore focus
+  if (focusedId) {
+    const el = document.getElementById(focusedId);
+    if (el) {
+      el.focus();
+      if (focusedSel !== null && el.setSelectionRange) {
+        try { el.setSelectionRange(focusedSel, focusedSel); } catch(e) {}
+      }
+    }
+  }
+}
+
+function addPivot() {
+  pivots.push({ name: '', hours: '' });
+  renderPivots();
+  // Focus the new name field
+  setTimeout(function() {
+    const el = document.getElementById('pname-' + (pivots.length - 1));
+    if (el) el.focus();
+  }, 50);
+}
+
+function calcMulti() {
+  const startMs = getStartMs('m-start');
+  const resultCard = document.getElementById('multi-result');
+  const list = document.getElementById('multi-result-list');
+
+  const active = pivots.filter(function(p) { return parseFloat(p.hours) > 0; });
+
+  if (active.length === 0 || startMs === null) {
+    resultCard.style.display = 'none';
+    return;
+  }
+
+  list.innerHTML = '';
+  active.forEach(function(p) {
+    const hrs = parseFloat(p.hours);
+    const endMs = startMs + hrs * 3600000;
+    const end = new Date(endMs);
+    const { str, ap } = fmt12(end);
+    const { day, note } = dayLabel(startMs, endMs);
+    const dh = Math.floor(hrs), dm = Math.round((hrs % 1) * 60);
+    const durStr = dm > 0 ? `${dh}h ${dm}m` : `${dh}h`;
+
+    const item = document.createElement('div');
+    item.className = 'result-item';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'result-name';
+    nameEl.textContent = p.name || 'Unnamed pivot';
+
+    const durEl = document.createElement('div');
+    durEl.className = 'result-dur';
+    durEl.textContent = durStr;
+
+    const timeEl = document.createElement('div');
+    timeEl.className = 'result-time';
+    timeEl.innerHTML = `${str}<span class="ampm">${ap}</span>` +
+      `<span class="daynote">${day} <span style="font-weight:400;opacity:0.7">(${note})</span></span>`;
+
+    item.appendChild(nameEl);
+    item.appendChild(durEl);
+    item.appendChild(timeEl);
+    list.appendChild(item);
+  });
+
+  resultCard.style.display = 'block';
+}
+
+// ── Tab switch ─────────────────────────────────────────────────────────────
+function switchTab(mode) {
+  document.getElementById('tab-single').classList.toggle('active', mode === 'single');
+  document.getElementById('tab-multi').classList.toggle('active', mode === 'multi');
+  document.getElementById('panel-single').classList.toggle('active', mode === 'single');
+  document.getElementById('panel-multi').classList.toggle('active', mode === 'multi');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+setNow('s-start');
+setNow('m-start');
+renderPivots();
+tick();
+</script>
+<!-- Android/Chrome install banner -->
+<div id="install-banner">
+  <div class="install-banner-row">
+    <div class="install-icon">💧</div>
+    <div class="install-text">
+      <strong>Add to Home Screen</strong>
+      <span>Install Pivot Timer as an app — works offline</span>
+    </div>
+  </div>
+  <div class="install-btns">
+    <button class="install-yes" id="install-yes-btn">Install App</button>
+    <button class="install-no" id="install-no-btn">Not Now</button>
+  </div>
+</div>
+
+<!-- iOS tip banner -->
+<div id="ios-tip">
+  <button id="ios-tip-close" onclick="document.getElementById('ios-tip').classList.remove('show')">✕</button>
+  <p>Tap <span>Share ↑</span> then <span>"Add to Home Screen"</span></p>
+  <small>Install Pivot Timer as an app — works offline in the field</small>
+</div>
+
+<script>
+// ── Service Worker ─────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// ── Install prompt (Android/Chrome) ───────────────────────────────────────
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').classList.add('show');
+});
+
+document.getElementById('install-yes-btn').addEventListener('click', () => {
+  document.getElementById('install-banner').classList.remove('show');
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
+  }
+});
+
+document.getElementById('install-no-btn').addEventListener('click', () => {
+  document.getElementById('install-banner').classList.remove('show');
+});
+
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').classList.remove('show');
+  deferredPrompt = null;
+});
+
+// ── iOS tip ────────────────────────────────────────────────────────────────
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.navigator.standalone === true;
+if (isIos && !isStandalone) {
+  setTimeout(() => {
+    document.getElementById('ios-tip').classList.add('show');
+  }, 2500);
+}
+</script>
+</body>
+</html>
